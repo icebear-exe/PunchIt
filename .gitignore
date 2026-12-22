@@ -1,0 +1,6 @@
+.env
+node_modules
+recon-out
+state
+logs
+bundle.tgz

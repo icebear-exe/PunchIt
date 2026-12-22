@@ -1,0 +1,12 @@
+{
+  "_help": "Days the bot will NOT punch. Weekends are always skipped. Add entries with: node holidays.mjs add 2026-11-09 \"Diwali\"  (or edit this file). Use \"date\" for one day, or \"from\" and \"to\" (inclusive) for a range.",
+  "holidays": [
+    {
+      "date": "2026-11-09",
+      "name": "Diwali"
+    },
+    {
+      "date": "2026-12-09"
+    }
+  ]
+}

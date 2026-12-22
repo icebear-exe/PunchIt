@@ -1,0 +1,16 @@
+[Unit]
+Description=punchit (Slack Socket Mode + enrollment)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+EnvironmentFile=__DIR__/.env
+ExecStart=__NODE__ service/app.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

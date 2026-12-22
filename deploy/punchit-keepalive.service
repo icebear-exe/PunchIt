@@ -1,0 +1,12 @@
+[Unit]
+Description=punchit - daily session keep-alive (no punch)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DIR__
+EnvironmentFile=__DIR__/.env
+ExecStart=__NODE__ service/keepalive.mjs
+TimeoutStartSec=20min

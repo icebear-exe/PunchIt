@@ -1,0 +1,11 @@
+[Unit]
+Description=punchit clock-in (Mon-Fri 10:00 local)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 10:00:00
+# If the box was down at the scheduled time, run once when it comes back; the scheduler's own checks decide if it's still sensible.
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

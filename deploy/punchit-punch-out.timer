@@ -1,0 +1,10 @@
+[Unit]
+Description=punchit clock-out (Mon-Fri 19:00 local)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 19:00:00
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=punchit keep-alive (every day 03:00 local)
+
+[Timer]
+# Every day, including weekends and holidays — that's the point: keep the session from lapsing during long breaks.
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+AccuracySec=1m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+{
+  "name": "punchit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bot": "node service/app.mjs",
+    "punch:in": "node service/scheduler.mjs in",
+    "punch:out": "node service/scheduler.mjs out",
+    "enroll": "node service/cli.mjs enroll",
+    "enroll:local": "node service/enroll-local.mjs",
+    "leave:test": "node service/leave.test.mjs",
+    "push-holidays": "aws ssm put-parameter --region ap-south-1 --name /punchit/holidays --type String --overwrite --value file://holidays.json",
+    "bundle": "COPYFILE_DISABLE=1 tar --exclude=node_modules --exclude=.env --exclude=state --exclude=recon-out --exclude=logs --exclude=.DS_Store --exclude=bundle.tgz -czf bundle.tgz ."
+  },
+  "dependencies": {
+    "@slack/bolt": "^5.2.1",
+    "@slack/web-api": "^8.10.0",
+    "chrono-node": "^2.10.3",
+    "dotenv": "^18.0.9",
+    "imapflow": "^2.10.0",
+    "mailparser": "^3.14.2",
+    "playwright": "^1.64.1"
+  }
+}
