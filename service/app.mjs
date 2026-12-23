@@ -1,6 +1,6 @@
 // The Slack bot (Socket Mode — no public URL needed). DM-only: it never joins or reads any channel. Jobs:
 //   1. Handle DM commands: login, status, leaves, pause, resume, help (+ admin: allow/revoke/who).
-//   2. /leave → a calendar modal for picking days off.
+//   2. /addleave → a calendar modal for picking days off.
 //   3. /login → hand off to the hosted browser enrollment, then DM the welcome.
 // Only the admin and allow-listed users get ANY response; everyone else is ignored.
 //
@@ -30,7 +30,7 @@ const HELP = [
   '*login* — connect (or reconnect) your Darwinbox account',
   '*status* — am I clocked in or out right now?',
   '*leaves* — show your upcoming skipped days',
-  '*/leave* — pick days on a calendar to skip (if a message got missed)',
+  '*/addleave* — pick days on a calendar to skip (if a message got missed)',
   '*pause* / *resume* — stop / restart auto-punching',
   '',
   'Everything happens right here in DM — I never read or post in any channel.',
@@ -51,14 +51,14 @@ export function buildApp() {
     } catch (e) { console.error('enroll callback DM failed:', e.message); }
   });
 
-  // DM-only. The bot never reads or joins any channel — leave is entered through the /leave calendar.
+  // DM-only. The bot never reads or joins any channel — leave is entered through the /addleave calendar.
   app.message(async ({ message }) => {
     if (message.subtype || message.bot_id) return;
     if (message.channel_type === 'im') return handleDM(app, message);
   });
 
-  // /leave → a little calendar modal, for days a message didn't capture (or that were never posted).
-  app.command('/leave', async ({ ack, body, client }) => {
+  // /addleave → a little calendar modal, for days a message didn't capture (or that were never posted).
+  app.command('/addleave', async ({ ack, body, client }) => {
     await ack();
     if (!isAllowed(body.user_id)) return;        // silent for non-approved users
     await client.views.open({ trigger_id: body.trigger_id, view: leaveModal() });
@@ -75,7 +75,7 @@ export function buildApp() {
     const days = [];
     if (to && to >= from) { let d = from, g = 0; while (d <= to && g++ < 90) { days.push(d); d = addDaysISO(d, 1); } }
     else days.push(from);
-    for (const d of days) addLeave(uid, d, 'slash:/leave');
+    for (const d of days) addLeave(uid, d, 'slash:/addleave');
     await dmById(app, uid, msg.leaveConfirmed({ name: getUser(uid)?.name, days: days.map(fmtDay) }));
   });
 
@@ -164,7 +164,7 @@ async function handleDM(app, message) {
   if (/^resume\b/.test(low)) { setStatus(u.slack_id, 'active'); return reply('▶️ Resumed — I\'ll punch on the next scheduled run.'); }
   if (/^leaves?\b/.test(low)) {
     const days = listLeaves(u.slack_id, today());
-    return reply(days.length ? `🏖️ Upcoming days I'll skip:\n${days.map((d) => `• ${fmtDay(d)}`).join('\n')}` : 'No upcoming leave days on record. Use */leave* to pick days.');
+    return reply(days.length ? `🏖️ Upcoming days I'll skip:\n${days.map((d) => `• ${fmtDay(d)}`).join('\n')}` : 'No upcoming leave days on record. Use */addleave* to pick days.');
   }
   if (/^undo\b/.test(low)) {
     // "undo 24 Dec" → remove any leave day whose friendly form matches
@@ -191,5 +191,5 @@ if (isMain) {
   const app = buildApp();
   startEnrollServer();
   await app.start();
-  console.log('⚡️ punchit is running (Socket Mode). DM + /leave only — no channels.');
+  console.log('⚡️ punchit is running (Socket Mode). DM + /addleave only — no channels.');
 }
