@@ -28,27 +28,40 @@ async function captureSession() {
   const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 860 } });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${BASE}/user/login`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/user/login`, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
     console.log('Sign in in the browser window (enable "Remember me"). Waiting up to 5 min…');
-    await page.waitForFunction(
-      () => !/\/user\/login|\/otpauth/.test(location.href) && !/:\s*Login\s*$/.test(document.title),
-      { timeout: 5 * 60_000 },
-    );
-    await page.waitForTimeout(1500); // let the session settle / cookies land
+
+    // Poll the session API instead of waitForFunction: the SSO/Turnstile/OTP hops do full-page
+    // navigations that kill a waitForFunction poller ("execution context destroyed"), so we loop
+    // defensively and just retry through every navigation until the dashboard session is readable.
+    const deadline = Date.now() + 5 * 60_000;
+    let menu = null;
+    while (Date.now() < deadline) {
+      await page.waitForTimeout(2000);
+      let url = '';
+      try { url = page.url(); } catch {}
+      if (/\/user\/login|\/otpauth/.test(url)) continue; // still on a login/OTP screen
+      try {
+        menu = await page.evaluate(async () => {
+          const r = await fetch('/Commondata/menu?&version=v2', { credentials: 'include' });
+          if (!r.ok) return null;
+          try { return await r.json(); } catch { return null; }
+        });
+      } catch { menu = null; } // mid-navigation — retry on the next tick
+      if (menu?.right_corner?.user_details?.user_id) break;
+    }
+    await page.waitForTimeout(1000); // let cookies settle
 
     const cookies = await ctx.cookies();
     const jar = {};
     for (const c of cookies) if (/darwinbox\.in$/.test(c.domain.replace(/^\./, ''))) jar[c.name] = c.value;
 
-    const menu = await page.evaluate(async () =>
-      (await (await fetch('/Commondata/menu?&version=v2', { credentials: 'include' })).json()),
-    );
     const u = menu?.right_corner?.user_details || {};
     const employee_id = u.user_id;
     const name = u.fullname;
     const csrf_name = findCsrfName(jar);
 
-    if (!employee_id) throw new Error('could not read your employee id from Darwinbox — are you fully logged in?');
+    if (!employee_id) throw new Error('timed out waiting for login — reach your Darwinbox dashboard fully, then re-run the command.');
     if (!csrf_name) throw new Error('could not find the CSRF cookie — login may be incomplete');
 
     return { employee_id, name, csrf_name, user_agent: UA, jar };

@@ -1,6 +1,6 @@
 {
   "name": "punchit-enroll",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "One-time Darwinbox login capture for the PunchIt attendance bot. Opens a browser, you sign in, and the captured session is sent straight to the bot's server. Your password never leaves the Darwinbox page.",
   "type": "module",
   "bin": {
