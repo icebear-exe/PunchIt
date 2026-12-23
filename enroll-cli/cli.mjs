@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+// punchit-enroll — one-time Darwinbox login capture, runnable from anywhere via:
+//   npx -y punchit-enroll "<link the bot DMed you>"
+//
+// Opens a real browser, you sign in (Turnstile + OTP handled natively), and the captured session is POSTed
+// straight to the PunchIt server, which saves it under your Slack user. Nothing is written locally; your
+// password never leaves the Darwinbox page. Self-contained: the only dependency is Playwright.
+import { chromium } from 'playwright';
+
+const BASE = 'https://tsspeopleportal.darwinbox.in';
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+
+// The CSRF cookie: a random-named cookie whose (url-encoded) value ends in == , not session/analytics/remember-me.
+const IGNORE = /^(session|language|__cf_bm|chatbot_token)$|^_CO|^[a-f0-9]{32}$/i;
+const findCsrfName = (jar) => Object.keys(jar).find((k) => !IGNORE.test(k) && /(%3D%3D|==)$/.test(jar[k]));
+
+async function launch() {
+  // Prefer the user's installed Chrome (no download); fall back to Playwright's bundled Chromium.
+  try {
+    return await chromium.launch({ headless: false, channel: 'chrome' });
+  } catch {
+    return await chromium.launch({ headless: false });
+  }
+}
+
+async function captureSession() {
+  const browser = await launch();
+  const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${BASE}/user/login`, { waitUntil: 'domcontentloaded' });
+    console.log('Sign in in the browser window (enable "Remember me"). Waiting up to 5 min…');
+    await page.waitForFunction(
+      () => !/\/user\/login|\/otpauth/.test(location.href) && !/:\s*Login\s*$/.test(document.title),
+      { timeout: 5 * 60_000 },
+    );
+    await page.waitForTimeout(1500); // let the session settle / cookies land
+
+    const cookies = await ctx.cookies();
+    const jar = {};
+    for (const c of cookies) if (/darwinbox\.in$/.test(c.domain.replace(/^\./, ''))) jar[c.name] = c.value;
+
+    const menu = await page.evaluate(async () =>
+      (await (await fetch('/Commondata/menu?&version=v2', { credentials: 'include' })).json()),
+    );
+    const u = menu?.right_corner?.user_details || {};
+    const employee_id = u.user_id;
+    const name = u.fullname;
+    const csrf_name = findCsrfName(jar);
+
+    if (!employee_id) throw new Error('could not read your employee id from Darwinbox — are you fully logged in?');
+    if (!csrf_name) throw new Error('could not find the CSRF cookie — login may be incomplete');
+
+    return { employee_id, name, csrf_name, user_agent: UA, jar };
+  } finally {
+    await ctx.close();
+    await browser.close();
+  }
+}
+
+const arg = process.argv[2];
+if (!arg) {
+  console.error('Usage: npx -y punchit-enroll "<link the bot DMed you>"');
+  process.exit(2);
+}
+
+let submit;
+try {
+  const url = new URL(arg);
+  url.pathname = '/enroll/submit'; // accept the /enroll link, target the submit endpoint
+  submit = url;
+} catch {
+  console.error("That doesn't look like a link. Paste the full URL the bot sent you, in quotes.");
+  process.exit(2);
+}
+
+// Live session cookies travel in this POST — refuse plaintext to a remote host unless explicitly allowed.
+const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(submit.hostname);
+if (submit.protocol !== 'https:' && !isLocal && process.env.PUNCHIT_ALLOW_INSECURE !== '1') {
+  console.error(`Refusing to send your session over plain HTTP to ${submit.hostname}.`);
+  console.error('The bot should hand out an https link. (For a trusted local tunnel, set PUNCHIT_ALLOW_INSECURE=1.)');
+  process.exit(1);
+}
+
+console.log('Opening the Darwinbox login in a browser — sign in there (Remember me ON)…');
+let s;
+try {
+  s = await captureSession();
+} catch (e) {
+  console.error('❌ Login capture failed:', e.message);
+  process.exit(1);
+}
+
+console.log(`Captured the session for ${s.name || 'you'} (employee ${s.employee_id}). Sending it to the bot…`);
+try {
+  const res = await fetch(submit, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(s),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.ok && j.ok) {
+    console.log('✅ Done! The bot will DM you a confirmation. You can close the browser and this window.');
+  } else {
+    console.error('❌ Server rejected it:', j.error || `HTTP ${res.status}`);
+    process.exit(1);
+  }
+} catch (e) {
+  console.error('❌ Could not reach the server:', e.message);
+  console.error('Check the link is current (send *login* again for a fresh one) and that you have internet.');
+  process.exit(1);
+}

@@ -144,11 +144,11 @@ async function handleDM(app, message) {
     return reply([
       '🔐 *Connect your Darwinbox account* — one-time, ~30 seconds.',
       '',
-      'On a computer with a screen (your laptop), in the `punchit` folder, run:',
+      'On your laptop, open a terminal (needs *Node.js* installed) and run:',
       '```',
-      `node service/enroll-local.mjs "${enrollUrl(token)}"`,
+      `npx -y punchit-enroll "${enrollUrl(token)}"`,
       '```',
-      'A browser opens → sign in with *Remember me ON* (enter the OTP if asked) → the session is sent straight to the server. I never see your password. I\'ll DM you the moment you\'re connected. 🎉',
+      'A browser opens → sign in with *Remember me ON* (enter the OTP if asked) → the session is sent straight to the server. I never see your password. (First run fetches a small helper, so give it a minute.) I\'ll DM you the moment you\'re connected. 🎉',
       '',
       '_Link expires in 15 minutes — just send *login* again for a fresh one._',
     ].join('\n'));
