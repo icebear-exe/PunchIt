@@ -16,17 +16,28 @@ const findCsrfName = (jar) => Object.keys(jar).find((k) => !IGNORE.test(k) && /(
 
 async function launch() {
   // Prefer the user's installed Chrome (no download); fall back to Playwright's bundled Chromium.
+  // Strip the automation markers Cloudflare Turnstile flags (navigator.webdriver, the "controlled by
+  // automated software" infobar), which otherwise cause the verified challenge to bounce back to login.
+  const opts = {
+    headless: false,
+    args: ['--disable-blink-features=AutomationControlled'],
+    ignoreDefaultArgs: ['--enable-automation'],
+  };
   try {
-    return await chromium.launch({ headless: false, channel: 'chrome' });
+    return await chromium.launch({ ...opts, channel: 'chrome' });
   } catch {
-    return await chromium.launch({ headless: false });
+    return await chromium.launch(opts);
   }
 }
 
 async function captureSession() {
   const browser = await launch();
-  const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 860 } });
+  // Do NOT pin a User-Agent: a hardcoded one drifts out of sync with the real (auto-updating) Chrome and
+  // trips Cloudflare's UA/client-hints check. Let the browser use its own, then capture that exact string
+  // so the server replays requests with the UA the cookies were actually issued to.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await ctx.newPage();
+  const user_agent = await page.evaluate(() => navigator.userAgent).catch(() => UA);
   try {
     await page.goto(`${BASE}/user/login`, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
     console.log('Sign in in the browser window (enable "Remember me"). Waiting up to 5 min…');
@@ -64,7 +75,7 @@ async function captureSession() {
     if (!employee_id) throw new Error('timed out waiting for login — reach your Darwinbox dashboard fully, then re-run the command.');
     if (!csrf_name) throw new Error('could not find the CSRF cookie — login may be incomplete');
 
-    return { employee_id, name, csrf_name, user_agent: UA, jar };
+    return { employee_id, name, csrf_name, user_agent, jar };
   } finally {
     await ctx.close();
     await browser.close();
